@@ -7,6 +7,12 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 project(QuestPdfSkia)
 
 
+# Control Flow Guard on Windows: the Skia static libraries must be compiled
+# with /guard:cf too (extra_cflags in the CI workflow), otherwise only the
+# wrapper code is instrumented
+option(QUESTPDF_ENABLE_CFG "Build the Windows library with Control Flow Guard (/guard:cf)" ON)
+
+
 # include all code source files
 file(GLOB_RECURSE SOURCES "src/*.cpp")
 
@@ -92,4 +98,9 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 
     target_link_libraries(QuestPdfSkia PRIVATE dwrite.lib fontsub.lib)
     target_link_options(QuestPdfSkia PRIVATE /OPT:REF /OPT:ICF)
+
+    if (QUESTPDF_ENABLE_CFG)
+        target_compile_options(QuestPdfSkia PRIVATE /guard:cf)
+        target_link_options(QuestPdfSkia PRIVATE /guard:cf)
+    endif()
 endif()

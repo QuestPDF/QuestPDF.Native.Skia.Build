@@ -162,7 +162,7 @@ jobs:
 
           if [[ "${{ matrix.runtime.name }}" == win-* ]]; then
             VS_PATH=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath | tr -d '\r')
-            COMMON_ARGS+=" clang_win=\"$VS_PATH/VC/Tools/Llvm/${{ runner.arch == 'ARM64' && 'ARM64' || 'x64' }}\" extra_cflags=[\"/Gy\", \"/Gw\", \"/GR-\"]"
+            COMMON_ARGS+=" clang_win=\"$VS_PATH/VC/Tools/Llvm/${{ runner.arch == 'ARM64' && 'ARM64' || 'x64' }}\" extra_cflags=[\"/Gy\", \"/Gw\", \"/GR-\", \"/guard:cf\"]"
           else
             COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections"]'
           fi
