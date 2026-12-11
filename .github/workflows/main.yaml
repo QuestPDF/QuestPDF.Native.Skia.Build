@@ -161,7 +161,8 @@ jobs:
             skia_use_partition_alloc=false'
 
           if [[ "${{ matrix.runtime.name }}" == win-* ]]; then
-            COMMON_ARGS+=' clang_win="C:\Program Files\LLVM" extra_cflags=["/Gy", "/Gw", "/GR-"]'
+            VS_PATH=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath | tr -d '\r')
+            COMMON_ARGS+=" clang_win=\"$VS_PATH/VC/Tools/Llvm/${{ runner.arch == 'ARM64' && 'ARM64' || 'x64' }}\" extra_cflags=[\"/Gy\", \"/Gw\", \"/GR-\"]"
           else
             COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections"]'
           fi
