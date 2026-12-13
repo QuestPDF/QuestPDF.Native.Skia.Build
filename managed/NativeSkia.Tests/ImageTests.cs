@@ -80,7 +80,7 @@ public class ImageTests
         
         Assert.That(resizedImage.Width, Is.EqualTo(200));
         Assert.That(resizedImage.Height, Is.EqualTo(150));
-        resizedImageData.ShouldHaveSize(7_230, buffer: 10);
+        resizedImageData.ShouldHaveSize(8_126, buffer: 10);
         
         TestFixture.SaveOutput("image_transparent_resized.png", resizedImageData);
         // check if image is transparent

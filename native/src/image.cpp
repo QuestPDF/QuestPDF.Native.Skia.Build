@@ -65,8 +65,12 @@ QUEST_API SkImage *questpdf_skia_image_resize_and_compress(SkImage *image, int t
         auto data = stream.detachAsData();
         return SkImages::DeferredFromEncodedData(data).release();
     } else {
+        SkPngEncoder::Options encodingOptions;
+        encodingOptions.fFilterFlags = SkPngEncoder::FilterFlag::kUp;
+        encodingOptions.fZLibLevel = 3;
+
         SkDynamicMemoryWStream stream;
-        SkPngEncoder::Encode(&stream, scaledBitmap->pixmap(), SkPngEncoder::Options());
+        SkPngEncoder::Encode(&stream, scaledBitmap->pixmap(), encodingOptions);
         delete scaledBitmap;
 
         auto data = stream.detachAsData();

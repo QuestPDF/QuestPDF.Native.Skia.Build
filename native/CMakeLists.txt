@@ -39,6 +39,14 @@ else()
 endif()
 
 
+if (MSVC)
+    target_compile_options(QuestPdfSkia PRIVATE /GS)
+else()
+    target_compile_options(QuestPdfSkia PRIVATE -fstack-protector-strong)
+    target_compile_definitions(QuestPdfSkia PRIVATE _FORTIFY_SOURCE=2)
+endif()
+
+
 # include Skia library code
 set(SKIA_DIR ${SKIA_DIR})
 include_directories(${SKIA_DIR}/)
@@ -77,6 +85,8 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
         Threads::Threads
     )
 
+    target_compile_options(QuestPdfSkia PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
+
     target_link_options(QuestPdfSkia PRIVATE
         -fuse-ld=lld
         -Wl,-z,defs
@@ -84,6 +94,8 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
         -Wl,--exclude-libs,ALL
         -Wl,--gc-sections
         -Wl,--icf=safe
+        -Wl,-z,relro,-z,now
+        -Wl,-z,noexecstack
     )
 
     # reduce output package size
@@ -102,5 +114,11 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     if (QUESTPDF_ENABLE_CFG)
         target_compile_options(QuestPdfSkia PRIVATE /guard:cf)
         target_link_options(QuestPdfSkia PRIVATE /guard:cf)
+    endif()
+
+    if (CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+        target_link_options(QuestPdfSkia PRIVATE /cetcompat)
+    elseif (CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "X86")
+        target_link_options(QuestPdfSkia PRIVATE /safeseh)
     endif()
 endif()

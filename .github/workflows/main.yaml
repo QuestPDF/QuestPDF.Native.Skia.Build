@@ -91,6 +91,28 @@ jobs:
           architecture: ${{ runner.os == 'Windows' && 'x64' || '' }}
 
 
+      - name: Install NASM (Windows)
+        if: matrix.runtime.name == 'win-x64' || matrix.runtime.name == 'win-x86'
+        run: |
+          choco install nasm -y --no-progress
+          Add-Content $env:GITHUB_PATH "C:\Program Files\NASM"
+
+
+      - name: Install NASM (macOS)
+        if: matrix.runtime.name == 'osx-x64'
+        run: brew install nasm
+
+
+      - name: Install NASM (Linux)
+        if: matrix.runtime.name == 'linux-x64'
+        run: dnf install -y --enablerepo=powertools nasm
+
+
+      - name: Install NASM (Linux MUSL)
+        if: matrix.runtime.name == 'linux-musl-x64'
+        run: apk add nasm
+
+
       - name: Download Skia and Fetch Dependencies
         shell: bash
         run: |
@@ -162,9 +184,11 @@ jobs:
 
           if [[ "${{ matrix.runtime.name }}" == win-* ]]; then
             VS_PATH=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath | tr -d '\r')
-            COMMON_ARGS+=" clang_win=\"$VS_PATH/VC/Tools/Llvm/${{ runner.arch == 'ARM64' && 'ARM64' || 'x64' }}\" extra_cflags=[\"/Gy\", \"/Gw\", \"/GR-\", \"/guard:cf\"]"
+            COMMON_ARGS+=" clang_win=\"$VS_PATH/VC/Tools/Llvm/${{ runner.arch == 'ARM64' && 'ARM64' || 'x64' }}\" extra_cflags=[\"/Gy\", \"/Gw\", \"/GR-\", \"/guard:cf\", \"/GS\"]"
+          elif [[ "${{ matrix.runtime.name }}" == linux-* ]]; then
+            COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fno-asynchronous-unwind-tables", "-fno-unwind-tables"]'
           else
-            COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections"]'
+            COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2"]'
           fi
             
           if [[ "${{ matrix.runtime.name }}" == linux-* ]]; then
@@ -173,6 +197,10 @@ jobs:
           
           if [ "${{ runner.os }}" = "macOS" ]; then
             COMMON_ARGS+=' skia_use_fonthost_mac=true'
+          fi
+
+          if [[ "${{ matrix.runtime.name }}" == *-x64 || "${{ matrix.runtime.name }}" == *-x86 ]]; then
+            COMMON_ARGS+=' skia_use_libjpeg_turbo_simd_x86=true'
           fi
           
           if [ "${{ matrix.runtime.name }}" = "win-x86" ]; then
