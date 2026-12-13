@@ -91,6 +91,28 @@ jobs:
           architecture: ${{ runner.os == 'Windows' && 'x64' || '' }}
 
 
+      - name: Install NASM (Windows)
+        if: matrix.runtime.name == 'win-x64' || matrix.runtime.name == 'win-x86'
+        run: |
+          choco install nasm -y --no-progress
+          Add-Content $env:GITHUB_PATH "C:\Program Files\NASM"
+
+
+      - name: Install NASM (macOS)
+        if: matrix.runtime.name == 'osx-x64'
+        run: brew install nasm
+
+
+      - name: Install NASM (Linux)
+        if: matrix.runtime.name == 'linux-x64'
+        run: dnf install -y --enablerepo=powertools nasm
+
+
+      - name: Install NASM (Linux MUSL)
+        if: matrix.runtime.name == 'linux-musl-x64'
+        run: apk add nasm
+
+
       - name: Download Skia and Fetch Dependencies
         shell: bash
         run: |
@@ -162,9 +184,11 @@ jobs:
 
           if [[ "${{ matrix.runtime.name }}" == win-* ]]; then
             VS_PATH=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath | tr -d '\r')
-            COMMON_ARGS+=" clang_win=\"$VS_PATH/VC/Tools/Llvm/${{ runner.arch == 'ARM64' && 'ARM64' || 'x64' }}\" extra_cflags=[\"/Gy\", \"/Gw\", \"/GR-\", \"/guard:cf\"]"
+            COMMON_ARGS+=" clang_win=\"$VS_PATH/VC/Tools/Llvm/${{ runner.arch == 'ARM64' && 'ARM64' || 'x64' }}\" extra_cflags=[\"/Gy\", \"/Gw\", \"/GR-\", \"/guard:cf\", \"/GS\"]"
+          elif [[ "${{ matrix.runtime.name }}" == linux-* ]]; then
+            COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fno-asynchronous-unwind-tables", "-fno-unwind-tables"]'
           else
-            COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections"]'
+            COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2"]'
           fi
             
           if [[ "${{ matrix.runtime.name }}" == linux-* ]]; then
@@ -173,6 +197,10 @@ jobs:
           
           if [ "${{ runner.os }}" = "macOS" ]; then
             COMMON_ARGS+=' skia_use_fonthost_mac=true'
+          fi
+
+          if [[ "${{ matrix.runtime.name }}" == *-x64 || "${{ matrix.runtime.name }}" == *-x86 ]]; then
+            COMMON_ARGS+=' skia_use_libjpeg_turbo_simd_x86=true'
           fi
           
           if [ "${{ matrix.runtime.name }}" = "win-x86" ]; then
@@ -190,6 +218,18 @@ jobs:
           ninja -C out/release skia svg skparagraph skresources
 
           
+      - name: Verify JPEG SIMD
+        shell: bash
+        working-directory: skia
+        run: |
+          # Fails if libjpeg-turbo was built without its SIMD code (AVX2 and SSE2 on x86, NEON on ARM).
+          LIBRARY=$(find out/release -maxdepth 1 \( -name libjpeg.a -o -name libjpeg.lib \))
+          SYMBOL=jsimd_idct_islow_avx2
+          if [[ "${{ matrix.runtime.name }}" == *-arm64 ]]; then SYMBOL=jsimd_idct_islow_neon; fi
+          grep -a -c "$SYMBOL" "$LIBRARY" > /dev/null || { echo "FAIL: $SYMBOL is not in $LIBRARY"; exit 1; }
+          echo "$LIBRARY contains $SYMBOL"
+
+
       - name: Configure CMake
         shell: bash
         run: |
@@ -229,6 +269,62 @@ jobs:
           find native/build -type f \( -name "*.dylib" -o -name "*.dll" -o -name "*.so" \) -exec cp {} output/runtimes/${{ matrix.runtime.name }}/native \;
 
           
+      - name: Verify hardening (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          # Fails if the DLL lacks Control Flow Guard, ASLR, high-entropy ASLR (64-bit) or DEP, is not CET
+          # compatible (x64) or has no SafeSEH table (x86), imports an unexpected DLL, misses an export used by
+          # the managed code, or ships debug information.
+          case "${{ matrix.runtime.name }}" in
+            win-x64) MACHINE=x64; CHECK=--cetcompat ;;
+            win-x86) MACHINE=x86; CHECK=--safeseh ;;
+            win-arm64) MACHINE=arm64; CHECK= ;;
+          esac
+          python .github/scripts/check-windows-dll.py output/runtimes/${{ matrix.runtime.name }}/native/questpdf_skia.dll \
+            --machine $MACHINE --allowed-imports 'kernel32.dll,user32.dll,dwrite.dll,fontsub.dll' \
+            --require-exports managed/NativeSkia/*.cs $CHECK || RESULT=1
+
+          # Every object compiled here (Skia, its third-party libraries and the wrapper) must be compiled with
+          # Control Flow Guard. Allowed without: libjpeg-turbo's SIMD assembly (*.asm.obj); NASM cannot mark it,
+          # and it makes no indirect calls or jumps.
+          WRAPPER_OBJECTS=$(find native/build -name '*.obj' -path '*QuestPdfSkia.dir*')
+          if [ -z "$WRAPPER_OBJECTS" ]; then echo "FAIL: no object files of the wrapper found in native/build"; RESULT=1; fi
+          python .github/scripts/check-cfg-objects.py --require-all --list --allow-no-cfg '*.asm.obj' skia/out/release/*.lib $WRAPPER_OBJECTS || RESULT=1
+
+          exit ${RESULT:-0}
+
+
+      - name: Verify hardening (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # Fails without full RELRO (GNU_RELRO and BIND_NOW), with an executable stack, or without the stack protector.
+          LIBRARY=output/runtimes/${{ matrix.runtime.name }}/native/libquestpdf_skia.so
+          readelf -lW "$LIBRARY" | grep GNU_RELRO > /dev/null || { echo "FAIL: no GNU_RELRO segment"; RESULT=1; }
+          STACK=$(readelf -lW "$LIBRARY" | grep GNU_STACK || true)
+          echo "$STACK"
+          case "$STACK" in *RWE*|"") echo "FAIL: the stack is executable (or GNU_STACK is missing)"; RESULT=1 ;; esac
+          readelf -dW "$LIBRARY" | grep -E '\(BIND_NOW\)|\(FLAGS\).*BIND_NOW|\(FLAGS_1\).*NOW' || { echo "FAIL: not linked with -z now"; RESULT=1; }
+          IMPORTS=$(readelf --dyn-syms -W "$LIBRARY" | awk '$7 == "UND" {print $8}' | sed 's/@.*//')
+          echo "$IMPORTS" | grep -x '__stack_chk_fail' > /dev/null || { echo "FAIL: __stack_chk_fail is not imported (no stack protector)"; RESULT=1; }
+          echo "fortified functions: $(echo "$IMPORTS" | grep -E '^__[a-z0-9_]+_chk$' | grep -v -x __stack_chk_fail | tr '\n' ' ')"
+          readelf -SW "$LIBRARY" | grep -E '\.eh_frame|\.text ' || true
+          exit ${RESULT:-0}
+
+
+      - name: Verify hardening (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Fails without the stack protector.
+          LIBRARY=output/runtimes/${{ matrix.runtime.name }}/native/libquestpdf_skia.dylib
+          IMPORTS=$(nm -u "$LIBRARY")
+          echo "$IMPORTS" | grep -x '___stack_chk_fail' > /dev/null || { echo "FAIL: ___stack_chk_fail is not imported (no stack protector)"; RESULT=1; }
+          echo "fortified functions: $(echo "$IMPORTS" | grep -E '^___[a-z0-9_]+_chk$' | grep -v -x ___stack_chk_fail | tr '\n' ' ')"
+          exit ${RESULT:-0}
+
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:

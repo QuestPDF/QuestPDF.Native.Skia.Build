@@ -39,6 +39,14 @@ else()
 endif()
 
 
+if (MSVC)
+    target_compile_options(QuestPdfSkia PRIVATE /GS)
+else()
+    target_compile_options(QuestPdfSkia PRIVATE -fstack-protector-strong)
+    target_compile_definitions(QuestPdfSkia PRIVATE _FORTIFY_SOURCE=2)
+endif()
+
+
 # include Skia library code
 set(SKIA_DIR ${SKIA_DIR})
 include_directories(${SKIA_DIR}/)
@@ -77,6 +85,14 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
         Threads::Threads
     )
 
+    # no unwind tables (.eh_frame): Skia is built without exceptions, the wrapper catches none, and the
+    # tables took about 0.8 MB (9-10% of the library). The cost: debuggers, profilers and crash dumps cannot
+    # walk the stack through Skia frames. To get those stacks back, remove these two flags here and
+    # in extra_cflags in the CI workflow
+    target_compile_options(QuestPdfSkia PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
+
+    # full RELRO: the relocation tables (GOT included) are resolved at load time and made read-only
+    # noexecstack: a non-executable stack, even if an object (for example, assembly) does not declare it
     target_link_options(QuestPdfSkia PRIVATE
         -fuse-ld=lld
         -Wl,-z,defs
@@ -84,6 +100,8 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
         -Wl,--exclude-libs,ALL
         -Wl,--gc-sections
         -Wl,--icf=safe
+        -Wl,-z,relro,-z,now
+        -Wl,-z,noexecstack
     )
 
     # reduce output package size
@@ -102,5 +120,15 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     if (QUESTPDF_ENABLE_CFG)
         target_compile_options(QuestPdfSkia PRIVATE /guard:cf)
         target_link_options(QuestPdfSkia PRIVATE /guard:cf)
+    endif()
+
+    # ASLR (high-entropy on 64-bit) and DEP are on by default in the linker
+    # x64: compatible with CET shadow stacks
+    # x86: require a SafeSEH table, so that the link fails if an object cannot have one
+    # CMAKE_CXX_COMPILER_ARCHITECTURE_ID is the target (x64, X86, ARM64), not the host
+    if (CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+        target_link_options(QuestPdfSkia PRIVATE /CETCOMPAT)
+    elseif (CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "X86")
+        target_link_options(QuestPdfSkia PRIVATE /SAFESEH)
     endif()
 endif()
