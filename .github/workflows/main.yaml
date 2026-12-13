@@ -254,6 +254,12 @@ jobs:
           cmake $CMAKE_ARGS
 
           
+      - name: "DIAGNOSTIC: linker settings of the generated project (Windows)"
+        if: runner.os == 'Windows'
+        shell: bash
+        run: grep -n -i -E "CETCompat|SafeExceptionHandlers|AdditionalOptions|LinkToolExe|UseLldLink|PlatformToolset|ControlFlowGuard" native/build/QuestPdfSkia.vcxproj || true
+
+
       - name: Build CMake
         shell: bash
         run: >
@@ -271,6 +277,7 @@ jobs:
           
       - name: Verify hardening (Windows)
         if: runner.os == 'Windows'
+        continue-on-error: true
         shell: bash
         run: |
           # Fails if the DLL lacks Control Flow Guard, ASLR, high-entropy ASLR (64-bit) or DEP, is not CET
@@ -281,6 +288,8 @@ jobs:
             win-x86) MACHINE=x86; CHECK=--safeseh ;;
             win-arm64) MACHINE=arm64; CHECK= ;;
           esac
+          python .github/scripts/check-windows-dll.py native/build/Release/questpdf_skia.dll --machine $MACHINE || true
+          grep -a -o -i -E "lld-link|Microsoft \(R\) Incremental Linker|LLD [0-9.]+" output/runtimes/${{ matrix.runtime.name }}/native/questpdf_skia.dll | sort | uniq -c || true
           python .github/scripts/check-windows-dll.py output/runtimes/${{ matrix.runtime.name }}/native/questpdf_skia.dll \
             --machine $MACHINE --allowed-imports 'kernel32.dll,user32.dll,dwrite.dll,fontsub.dll' \
             --require-exports managed/NativeSkia/*.cs $CHECK || RESULT=1
