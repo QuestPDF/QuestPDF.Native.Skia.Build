@@ -126,10 +126,11 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     # x64: compatible with CET shadow stacks
     # x86: require a SafeSEH table, so that the link fails if an object cannot have one
     # CMAKE_CXX_COMPILER_ARCHITECTURE_ID is the target (x64, X86, ARM64), not the host
-    message(STATUS "DIAGNOSTIC: CMAKE_CXX_COMPILER_ARCHITECTURE_ID='${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}' MSVC_CXX_ARCHITECTURE_ID='${MSVC_CXX_ARCHITECTURE_ID}' CMAKE_VS_PLATFORM_NAME='${CMAKE_VS_PLATFORM_NAME}' CMAKE_VS_PLATFORM_TOOLSET='${CMAKE_VS_PLATFORM_TOOLSET}'")
+    # lowercase on purpose: the Visual Studio generator turns /CETCOMPAT and /SAFESEH into project
+    # properties, which the ClangCL toolset ignores. Lowercase flags reach the linker command line as they are
     if (CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
-        target_link_options(QuestPdfSkia PRIVATE /CETCOMPAT)
+        target_link_options(QuestPdfSkia PRIVATE /cetcompat)
     elseif (CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "X86")
-        target_link_options(QuestPdfSkia PRIVATE /SAFESEH)
+        target_link_options(QuestPdfSkia PRIVATE /safeseh)
     endif()
 endif()
