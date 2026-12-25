@@ -5,7 +5,7 @@ namespace QuestPDF.Skia;
 
 internal static class SkNativeDependencyCompatibilityChecker
 {
-    const int ExpectedNativeLibraryVersion = 29;
+    const int ExpectedNativeLibraryVersion = 30;
     
     private static bool IsCompatibilityChecked = false;
         
