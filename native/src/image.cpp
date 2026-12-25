@@ -28,13 +28,19 @@ QUEST_API void questpdf_skia_image_unref(SkImage *image) {
     image->unref();
 }
 
+// returns nullptr when the bitmap cannot be allocated (allocPixels would abort the process),
+// for example, when a small file declares huge image dimensions
 QUEST_API SkBitmap *questpdf_skia_image_resize_conditionally(SkImage *image, int targetImageWidth, int targetImageHeight) {
     auto shouldScale = targetImageWidth < image->width() && targetImageHeight < image->height();
 
     if (shouldScale) {
         auto scaledBitmap = new SkBitmap();
         auto scaledImageInfo = SkImageInfo::Make(targetImageWidth, targetImageHeight, image->colorType(), image->alphaType(), image->refColorSpace());
-        scaledBitmap->allocPixels(scaledImageInfo);
+
+        if (!scaledBitmap->tryAllocPixels(scaledImageInfo)) {
+            delete scaledBitmap;
+            return nullptr;
+        }
 
         SkSamplingOptions samplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear);
         image->scalePixels(scaledBitmap->pixmap(), samplingOptions);
@@ -43,7 +49,11 @@ QUEST_API SkBitmap *questpdf_skia_image_resize_conditionally(SkImage *image, int
     } else {
         auto targetBitmap = new SkBitmap();
 
-        targetBitmap->allocPixels(image->imageInfo());
+        if (!targetBitmap->tryAllocPixels(image->imageInfo())) {
+            delete targetBitmap;
+            return nullptr;
+        }
+
         image->readPixels(targetBitmap->pixmap(), 0, 0);
 
         return targetBitmap;
@@ -52,6 +62,9 @@ QUEST_API SkBitmap *questpdf_skia_image_resize_conditionally(SkImage *image, int
 
 QUEST_API SkImage *questpdf_skia_image_resize_and_compress(SkImage *image, int targetImageWidth, int targetImageHeight, int quality, bool downsample) {
     auto scaledBitmap = questpdf_skia_image_resize_conditionally(image, targetImageWidth, targetImageHeight);
+
+    if (scaledBitmap == nullptr)
+        return nullptr;
 
     if (image->isOpaque()) {
         SkJpegEncoder::Options encodingOptions;
@@ -99,7 +112,10 @@ QUEST_API const SkData *questpdf_skia_image_get_encoded_data(SkImage *image) {
 QUEST_API SkImage *questpdf_skia_image_generate_placeholder(int imageWidth, int imageHeight, SkColor firstColor, SkColor secondColor) {
     // generate output
     SkBitmap bitmap;
-    bitmap.allocN32Pixels(imageWidth, imageHeight);
+
+    if (!bitmap.tryAllocN32Pixels(imageWidth, imageHeight))
+        return nullptr;
+
     SkCanvas canvas(bitmap);
 
     // create vertical gradient

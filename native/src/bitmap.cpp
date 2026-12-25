@@ -13,7 +13,13 @@ extern "C" {
 
 QUEST_API SkBitmap *questpdf_skia_bitmap_create(int width, int height) {
     auto bitmap = new SkBitmap();
-    bitmap->allocN32Pixels(width, height);
+
+    // allocN32Pixels would abort the process
+    if (!bitmap->tryAllocN32Pixels(width, height)) {
+        delete bitmap;
+        return nullptr;
+    }
+
     return bitmap;
 }
 
@@ -23,7 +29,12 @@ QUEST_API void questpdf_skia_bitmap_delete(SkBitmap *bitmap) {
 
 QUEST_API SkBitmap *questpdf_skia_bitmap_load_from_image(SkImage *image) {
     auto targetBitmap = new SkBitmap();
-    targetBitmap->allocPixels(image->imageInfo());
+
+    if (!targetBitmap->tryAllocPixels(image->imageInfo())) {
+        delete targetBitmap;
+        return nullptr;
+    }
+
     image->readPixels(targetBitmap->pixmap(), 0, 0);
     return targetBitmap;
 }
