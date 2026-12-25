@@ -21,30 +21,24 @@ internal static class SkNativeDependencyCompatibilityChecker
         // in the "runtimes/{rid}/native" folder on Core, or by the targets file on .NET Framework
         var innerException = CheckIfExceptionIsThrownWhenLoadingNativeDependencies();
 
-        if (innerException == null)
+        if (innerException != null)
         {
-            if (!IsCorrectVersionLoaded())
-                throw new Exception($"{exceptionBaseMessage}{paragraph}The loaded native library version is incompatible with the current QuestPDF version. To resolve this issue, please: 1) Clean and rebuild your solution, 2) Remove the bin and obj folders, and 3) Ensure all projects in your solution use the same QuestPDF NuGet package version.");
+            if (!SkNativeDependencyProvider.IsCurrentPlatformSupported())
+                ThrowCompatibilityException(innerException);
+        
+            // detect platform, copy appropriate native files and test compatibility again
+            SkNativeDependencyProvider.EnsureNativeFileAvailability();
+        
+            innerException = CheckIfExceptionIsThrownWhenLoadingNativeDependencies();
+
+            if (innerException != null)
+                ThrowCompatibilityException(innerException);
+        }
+
+        if (!IsCorrectVersionLoaded())
+            throw new Exception($"{exceptionBaseMessage}{paragraph}The loaded native library version is incompatible with the current QuestPDF version. To resolve this issue, please: 1) Clean and rebuild your solution, 2) Remove the bin and obj folders, and 3) Ensure all projects in your solution use the same QuestPDF NuGet package version.");
             
-            IsCompatibilityChecked = true;
-            return;
-        }
-
-        if (!SkNativeDependencyProvider.IsCurrentPlatformSupported())
-            ThrowCompatibilityException(innerException);
-        
-        // detect platform, copy appropriate native files and test compatibility again
-        SkNativeDependencyProvider.EnsureNativeFileAvailability();
-        
-        innerException = CheckIfExceptionIsThrownWhenLoadingNativeDependencies();
-
-        if (innerException == null)
-        {
-            IsCompatibilityChecked = true;
-            return;
-        }
-
-        ThrowCompatibilityException(innerException);
+        IsCompatibilityChecked = true;
         
         static void ThrowCompatibilityException(Exception innerException)
         {
