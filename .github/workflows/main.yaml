@@ -251,6 +251,7 @@ jobs:
 
           
       - name: Copy build artifact to output directory
+        id: copy
         shell: bash
         run: |
           mkdir -p output/runtimes/${{ matrix.runtime.name }}/native
@@ -314,12 +315,23 @@ jobs:
           name: questpdf-test-results-${{ matrix.runtime.name }}
           path: testOutput
 
+
+      - name: Check hardening
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        shell: bash
+        run: |
+          # llvm-readobj, used on Windows, comes with the LLVM installed on the runner
+          export PATH="$PATH:/c/Program Files/LLVM/bin"
+          bash .github/check-hardening.sh ${{ matrix.runtime.name }} output/runtimes/${{ matrix.runtime.name }}/native/*questpdf_skia.*
+
+
   merge:
     runs-on: ubuntu-latest
     needs: main
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     steps:
       - name: Merge native libraries
+        if: ${{ needs.main.result == 'success' }}
         uses: actions/upload-artifact/merge@v4
         with:
           name: questpdf-native-libraries
@@ -328,6 +340,7 @@ jobs:
 
 
       - name: Merge test results
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact/merge@v4
         with:
           name: questpdf-test-results
