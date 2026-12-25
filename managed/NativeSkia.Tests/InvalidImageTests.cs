@@ -4,7 +4,7 @@ using QuestPDF.Skia;
 namespace NativeSkia.Tests;
 
 // libjpeg-turbo and libpng report errors with longjmp back to the setjmp in Skia's codecs.
-// These tests take that path, so that it also runs under CET shadow stacks in CI (win-x64).
+// These tests take that path.
 public class InvalidImageTests
 {
     [Test]
