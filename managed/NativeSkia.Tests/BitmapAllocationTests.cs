@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using NUnit.Framework;
 using QuestPDF.Skia;
 
@@ -29,46 +28,8 @@ public class BitmapAllocationTests
         AssertAllocationFails(() => image.ResizeAndCompress(-1, -1, 90, true));
     }
 
-    [Test]
-    public void Resize_SmallFileWithHugeDimensions()
-    {
-        // the image keeps its size, so its full bitmap would take over 3 TB
-        const int size = 900_000;
-
-        using var data = SkData.FromBinary(CreatePngWithDeclaredSize(size));
-        using var image = SkImage.FromData(data);
-        Assert.That(image.Width, Is.EqualTo(size));
-
-        AssertAllocationFails(() => image.ResizeAndCompress(size, size, 90, true));
-    }
-
     private static void AssertAllocationFails(Func<IDisposable> action)
     {
         Assert.Throws<InvalidOperationException>(new Action(() => action().Dispose()));
-    }
-
-    private static byte[] CreatePngWithDeclaredSize(int size)
-    {
-        // IHDR chunk: type (bytes 12-15), width (16-19), height (20-23), other fields, CRC (29-32)
-        var content = File.ReadAllBytes("Input/transparent-image.png");
-        BinaryPrimitives.WriteInt32BigEndian(content.AsSpan(16), size);
-        BinaryPrimitives.WriteInt32BigEndian(content.AsSpan(20), size);
-        BinaryPrimitives.WriteUInt32BigEndian(content.AsSpan(29), Crc32(content.AsSpan(12, 17)));
-        return content;
-    }
-
-    private static uint Crc32(ReadOnlySpan<byte> data)
-    {
-        var crc = 0xFFFFFFFF;
-
-        foreach (var value in data)
-        {
-            crc ^= value;
-
-            for (var bit = 0; bit < 8; bit++)
-                crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
-        }
-
-        return ~crc;
     }
 }

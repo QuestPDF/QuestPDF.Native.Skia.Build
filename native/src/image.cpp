@@ -19,6 +19,8 @@
 
 extern "C" {
 
+// returns nullptr when the image cannot be decoded or has too many pixels (the Skia fork refuses it, see SkCodec.cpp);
+// only the image header is read here, pixels are decoded later
 QUEST_API SkImage *questpdf_skia_image_create_from_data(SkData *data) {
     auto image = SkImages::DeferredFromEncodedData(sk_ref_sp(data));
     return image.release();
@@ -29,7 +31,7 @@ QUEST_API void questpdf_skia_image_unref(SkImage *image) {
 }
 
 // returns nullptr when the bitmap cannot be allocated (allocPixels would abort the process),
-// for example, when a small file declares huge image dimensions
+// or when the image cannot be decoded (the bitmap would stay empty)
 QUEST_API SkBitmap *questpdf_skia_image_resize_conditionally(SkImage *image, int targetImageWidth, int targetImageHeight) {
     auto shouldScale = targetImageWidth < image->width() && targetImageHeight < image->height();
 
@@ -43,7 +45,11 @@ QUEST_API SkBitmap *questpdf_skia_image_resize_conditionally(SkImage *image, int
         }
 
         SkSamplingOptions samplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear);
-        image->scalePixels(scaledBitmap->pixmap(), samplingOptions);
+
+        if (!image->scalePixels(scaledBitmap->pixmap(), samplingOptions)) {
+            delete scaledBitmap;
+            return nullptr;
+        }
 
         return scaledBitmap;
     } else {
@@ -54,7 +60,10 @@ QUEST_API SkBitmap *questpdf_skia_image_resize_conditionally(SkImage *image, int
             return nullptr;
         }
 
-        image->readPixels(targetBitmap->pixmap(), 0, 0);
+        if (!image->readPixels(targetBitmap->pixmap(), 0, 0)) {
+            delete targetBitmap;
+            return nullptr;
+        }
 
         return targetBitmap;
     }

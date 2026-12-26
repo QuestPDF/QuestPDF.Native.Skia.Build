@@ -35,7 +35,11 @@ QUEST_API SkBitmap *questpdf_skia_bitmap_load_from_image(SkImage *image) {
         return nullptr;
     }
 
-    image->readPixels(targetBitmap->pixmap(), 0, 0);
+    if (!image->readPixels(targetBitmap->pixmap(), 0, 0)) {
+        delete targetBitmap;
+        return nullptr;
+    }
+
     return targetBitmap;
 }
 
