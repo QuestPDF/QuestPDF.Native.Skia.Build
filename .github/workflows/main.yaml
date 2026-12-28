@@ -182,16 +182,13 @@ jobs:
             skia_lex=false
             skia_use_partition_alloc=false'
 
-          # Optimize for size with -Os (/Os on Windows). Skia puts extra_cflags after its own
-          # -O3 (/O2), and the compiler uses the last optimization level it is given.
-          # skia_enable_optimize_size stays false: it also removes the AVX2 and AVX-512 code paths.
           if [[ "${{ matrix.runtime.name }}" == win-* ]]; then
             VS_PATH=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath | tr -d '\r')
-            COMMON_ARGS+=" clang_win=\"$VS_PATH/VC/Tools/Llvm/${{ runner.arch == 'ARM64' && 'ARM64' || 'x64' }}\" extra_cflags=[\"/Os\", \"/Gy\", \"/Gw\", \"/GR-\", \"/guard:cf\", \"/GS\"]"
+            COMMON_ARGS+=" clang_win=\"$VS_PATH/VC/Tools/Llvm/${{ runner.arch == 'ARM64' && 'ARM64' || 'x64' }}\" extra_cflags=[\"/Gy\", \"/Gw\", \"/GR-\", \"/guard:cf\", \"/GS\"]"
           elif [[ "${{ matrix.runtime.name }}" == linux-* ]]; then
-            COMMON_ARGS+=' extra_cflags=["-Os", "-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fno-asynchronous-unwind-tables", "-fno-unwind-tables"]'
+            COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fno-asynchronous-unwind-tables", "-fno-unwind-tables"]'
           else
-            COMMON_ARGS+=' extra_cflags=["-Os", "-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2"]'
+            COMMON_ARGS+=' extra_cflags=["-fPIC", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2"]'
           fi
             
           if [[ "${{ matrix.runtime.name }}" == linux-* ]]; then
