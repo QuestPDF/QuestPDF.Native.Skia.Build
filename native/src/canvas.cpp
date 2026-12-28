@@ -321,9 +321,10 @@ QUEST_API void questpdf_skia_canvas_draw_svg_path(SkCanvas *canvas, char *svg, S
     canvas->drawPath(path, paint);
 }
 
-QUEST_API void questpdf_skia_canvas_draw_svg(SkCanvas *canvas, SkSVGDOM *svg, float width, float height) {
+// returns 0 when the SVG is too complex; the drawing is then incomplete, and should not be used
+QUEST_API int questpdf_skia_canvas_draw_svg(SkCanvas *canvas, SkSVGDOM *svg, float width, float height) {
     // the size is not stored in the SVG object, because it can be drawn by many threads at the same time
-    svg->render(canvas, SkSize::Make(width, height));
+    return svg->render(canvas, SkSize::Make(width, height)) ? 1 : 0;
 }
 
 QUEST_API void questpdf_skia_canvas_draw_overflow_area(SkCanvas *canvas, const SkRect* position) {
